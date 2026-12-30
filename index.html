@@ -75,6 +75,11 @@ AECOM's own printed invert levels (more than 5% apart), the pipe carries a note 
 <label><input type="checkbox" id="d_hw" checked><span class="sw" style="background:#6a1b9a"></span> Headwalls</label>
 <label><input type="checkbox" id="d_gully"><span class="sw" style="background:#90a4ae"></span> Gullies and their connections</label>
 <label><input type="checkbox" id="d_lab"> Manhole names</label>
+<label><input type="checkbox" id="dCut"> Cut manholes open</label>
+<div class="note">Zoom in on a manhole to see it as built; click one and press <b>Look closer</b> to see inside at its true shape. Its diameter, levels,
+sump, walls and base are AECOM's (schedules; C-00553). Ring heights, cover slab, brick courses, rung spacing and where the ladder stands
+are typical, and the concrete surround to the rings is left off. A catchpit is shown with water
+to its outlet. MH07, WC09 and C-FW01 are shown as plain markers.</div>
 <label><input type="checkbox" id="dX" checked> See drainage through the model</label>
 <details><summary style="cursor:pointer;font-size:13px;margin:6px 0">Manholes: tap one to go to it</summary><div id="dlist" style="font-size:12px;max-height:240px;overflow:auto"></div></details>
 <details><summary style="cursor:pointer;font-size:13px;margin:6px 0">Notes on the drainage data</summary><div id="dnotes" class="note"></div></details></div>
@@ -104,7 +109,7 @@ const host=document.getElementById("view"),R=new THREE.WebGLRenderer({antialias:
 const S=new THREE.Scene();S.background=new THREE.Color(getComputedStyle(document.body).backgroundColor);
 const cam=new THREE.PerspectiveCamera(45,1,0.5,20000);cam.up.set(0,0,1);cam.position.set(300,-110,70);
 const ctl=new THREE.OrbitControls(cam,R.domElement);ctl.enableDamping=true;ctl.target.set(343,-19,0);
-S.add(new THREE.HemisphereLight(0xffffff,0x667788,0.85));const L=new THREE.DirectionalLight(0xffffff,0.55);L.position.set(-300,-400,600);S.add(L);
+S.add(new THREE.HemisphereLight(0xffffff,0x667788,0.85));const L=new THREE.DirectionalLight(0xffffff,0.55);L.position.set(-300,-400,600);S.add(L);S.children.forEach(o=>{if(o.isLight)o.layers.enable(1)});
 const world=new THREE.Group();S.add(world);
 function mesh(v,t,c,mat){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(v,3));g.setIndex(new THREE.BufferAttribute(t,1));if(c)g.setAttribute("color",new THREE.BufferAttribute(c,3));g.computeVertexNormals();return new THREE.Mesh(g,mat)}
 const fv=f32(D.v),form=mesh(fv,u32(D.t),f32(D.c),new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));world.add(form);
@@ -144,6 +149,137 @@ if(V){document.getElementById("vbox").style.display="block";VP=f32(V.p);VI=u16(V
  const on=id=>document.getElementById(id).checked;
  const setV=()=>{VM.forEach(m=>{m.mk.visible=m.ln.visible=on("vAll")&&on("vt_"+m.ty)&&on("vs_"+m.src);[m.mk,m.ln].forEach(o=>{o.material.depthTest=!on("vX");o.material.needsUpdate=true})})};
  ["vAll","vX",...ts.map(q=>"vt_"+q[0]),...ss.map(q=>"vs_"+q)].forEach(id=>document.getElementById(id).onchange=setV)}
+// ---- manholes drawn as they are built (Rich, 30 Dec 2026: "can the manholes on the webpage be drawn more realistically")
+// From AECOM's own details (C-00553 rev 0, DCG 2022 figures B5 to B15) and each manhole's schedule sizes and levels.
+// To size: the chamber's inside diameter, cover level, inverts, sump, 125 mm walls, 225 mm base, 150 mm base surround, 600 mm clear
+// cover in a 150 mm frame, first rung 675 mm down, pipe bores. Typical, because no drawing gives them: ring heights, the cover
+// slab's 200 mm, two courses of brick, rung spacing, where the ladder stands. The concrete surround round the rings is left off.
+// Close up only: from further off a manhole stays the plain blue marker, which can be read at that size.
+const MHT={};let LOOK=null;
+function mhTex(kind){if(MHT[kind])return MHT[kind];const c=document.createElement("canvas");c.width=c.height=256;const q=c.getContext("2d");
+ let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+ if(kind=="concrete"){q.fillStyle="#d4d0c6";q.fillRect(0,0,256,256);
+  for(let i=0;i<5200;i++){const v=150+rnd()*95|0;q.fillStyle=`rgba(${v},${v-3},${v-10},.28)`;q.fillRect(rnd()*256,rnd()*256,1+rnd()*2,1+rnd()*2)}
+  for(let i=0;i<70;i++){q.fillStyle="rgba(95,92,84,.5)";q.beginPath();q.arc(rnd()*256,rnd()*256,.6+rnd()*1.3,0,7);q.fill()}}
+ else if(kind=="brick"){q.fillStyle="#b9b2a6";q.fillRect(0,0,256,256);
+  for(let r=0;r<4;r++)for(let k=-1;k<3;k++){const v=rnd()*26|0;q.fillStyle=`rgb(${120+v},${52+v/2|0},${44+v/2|0})`;q.fillRect(k*128+(r%2)*64+4,r*64+5,120,54)}}
+ else{// the cover: double triangular, badged S.W or F.W (Highway Specification 8.8.6 and 8.8.9)
+  q.fillStyle="#54585c";q.fillRect(0,0,256,256);q.fillStyle="#6d7276";
+  for(let y=14;y<256;y+=20)for(let x=14;x<256;x+=20){q.save();q.translate(x,y);q.rotate(((x+y)/20&1)?.78:-.78);q.fillRect(-7,-2.2,14,4.4);q.restore()}
+  q.strokeStyle="#1c1e20";q.lineWidth=7;q.beginPath();q.moveTo(0,256);q.lineTo(256,0);q.stroke();q.strokeRect(3,3,250,250);
+  q.fillStyle="#54585c";q.fillRect(38,52,84,36);q.fillRect(134,168,84,36);q.fillStyle="#d3d7da";q.font="bold 28px Arial";q.textAlign="center";q.textBaseline="middle";
+  q.fillText(kind,80,71);q.fillText("D400",176,187);
+  q.fillStyle="#141516";[[24,24],[232,232]].forEach(([x,y])=>q.fillRect(x-9,y-5,18,10))}
+ const t=new THREE.CanvasTexture(c);if(kind=="concrete"||kind=="brick")t.wrapS=t.wrapT=THREE.RepeatWrapping;
+ t.anisotropy=Math.min(8,R.capabilities.getMaxAnisotropy());return MHT[kind]=t}
+const MHM={};
+function mhMat(k){if(MHM[k])return MHM[k];const L=(o)=>new THREE.MeshLambertMaterial(Object.assign({side:THREE.DoubleSide},o)),c=()=>mhTex("concrete");
+ return MHM[k]=k=="ring"?L({color:0xf0ede6,map:c()}):k=="base"?L({color:0xc9c3b5,map:c()}):k=="slab"?L({color:0xdedad0,map:c()}):k=="channel"?L({color:0xbdb7aa,map:c()})
+ :k=="cutface"?L({color:0xa39d90,map:c()}):k=="joint"?L({color:0x5d5a54}):k=="brick"?L({map:mhTex("brick")}):k=="iron"?L({color:0x3f4346}):k=="steel"?L({color:0xaeb6bc})
+ :k=="water"?L({color:0x4f8fa8,transparent:true,opacity:.55,depthWrite:false}):k=="sel"?new THREE.MeshBasicMaterial({color:0x00e5ff}):L({map:mhTex(k)})}
+// a ring (or, with ri 0, a disc) from z0 to z1, from angle a0 round to a1, smooth shaded, its texture in metres
+function mhRing(ri,ro,z0,z1,a0,a1){const n=Math.max(8,Math.ceil(56*(a1-a0)/(2*Math.PI))),P=[],N=[],U=[],T=[];
+ const quad=(f)=>{const s=P.length/3;for(let i=0;i<=n;i++){const a=a0+(a1-a0)*i/n;f(Math.cos(a),Math.sin(a),a)}for(let i=0;i<n;i++){const b=s+2*i;T.push(b,b+1,b+2,b+1,b+3,b+2)}};
+ const wall=(r,g)=>quad((c,s,a)=>{P.push(r*c,r*s,z0,r*c,r*s,z1);N.push(g*c,g*s,0,g*c,g*s,0);U.push(a*r,z0,a*r,z1)});
+ const cap=(z,g)=>quad((c,s)=>{P.push(ri*c,ri*s,z,ro*c,ro*s,z);N.push(0,0,g,0,0,g);U.push(ri*c,ri*s,ro*c,ro*s)});
+ wall(ro,1);if(ri>0)wall(ri,-1);cap(z1,1);cap(z0,-1);
+ const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.Float32BufferAttribute(P,3));G.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));G.setAttribute("uv",new THREE.Float32BufferAttribute(U,2));G.setIndex(T);return G}
+// the two sawn faces where a manhole is cut open
+function mhFaces(ri,ro,z0,z1,a0,a1){const P=[],N=[],U=[],T=[];[a0,a1].forEach((a,i)=>{const c=Math.cos(a),s=Math.sin(a),b=i*4,g=i?1:-1;
+  P.push(ri*c,ri*s,z0,ro*c,ro*s,z0,ri*c,ri*s,z1,ro*c,ro*s,z1);for(let k=0;k<4;k++)N.push(-s*g,c*g,0);U.push(ri,z0,ro,z0,ri,z1,ro,z1);T.push(b,b+1,b+2,b+1,b+3,b+2)});
+ const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.Float32BufferAttribute(P,3));G.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));G.setAttribute("uv",new THREE.Float32BufferAttribute(U,2));G.setIndex(T);return G}
+const mhNum=v=>v==null||v===""||isNaN(+v)?null:+v;
+// what the drawings give for one manhole: null when there is not enough to draw one (it keeps its marker)
+function mhSpec(d){const o=d.o,t=o.det||{};if(d.k!="mh"||o.cl==null)return null;
+ const sz=/(\d{3,4})\s*mm/.exec(o.sz||""),dia=mhNum(t.chamber_ring_mm)||(sz?+sz[1]:null);if(!dia||dia<900)return null;
+ const z=v=>v-D.o[2],ri=dia/2000,pipes=[];
+ DR.p.forEach(p=>{if(!p.lev||p.sys=="filter drain")return;[["fr",p.iu,1],["to",p.idn,0]].forEach(([e,il,out])=>{if(p[e]!=o.id||il==null)return;
+  const c=out?p.c:p.c.slice().reverse();let q=c[1];for(const v of c)if(Math.hypot(v[0]-o.x,v[1]-o.y)>ri){q=v;break}
+  pipes.push({p,out,a:Math.atan2(q[1]-o.y,q[0]-o.x),r:Math.max((p.dia||150)/2000,.05),il:z(il)})})});
+ const invs=o.inv.map(q=>q[1]).filter(v=>v!=null).map(z).concat(pipes.map(q=>q.il)),top=z(o.cl);
+ const lo=invs.length?Math.min(...invs):o.dp!=null?top-o.dp:null;if(lo==null||top-lo<.45)return null;
+ const sump=mhNum(t.base_level)!=null&&z(+t.base_level)<lo-.05?z(+t.base_level):null;
+ const outs=pipes.filter(q=>q.out).sort((a,b)=>a.il-b.il),main=outs[0]||pipes.slice().sort((a,b)=>a.il-b.il)[0]||null;
+ return{o,t,ri,ro:ri+.125,top,lo,sump,pipes,main,shaft:mhNum(t.shaft_ring_mm),ladder:/^ladder/.test(t.access||"")}}
+// the floor inside: benching at 1 in 12 up from the channel, the channel a half pipe running from each pipe to the outlet
+function mhFloor(s){const m=s.main,bench0=s.lo+(m?m.r*2:.15),lowIn=s.pipes.filter(q=>q!==m&&q.il<bench0-.02),ch=[],out=[];
+ if(m){const e=[Math.cos(m.a)*s.ri,Math.sin(m.a)*s.ri];
+  (lowIn.length?lowIn:[{a:m.a+Math.PI,r:m.r,il:m.il}]).forEach(q=>{const b=[Math.cos(q.a)*s.ri,Math.sin(q.a)*s.ri],pts=[];
+   for(let i=0;i<=40;i++){const u=i/40,w=(1-u)*(1-u),v=u*u,il=q.il+(m.il-q.il)*u,r=q.r+(m.r-q.r)*u,h=Math.max(bench0-il,.01);
+    pts.push([b[0]*w+e[0]*v,b[1]*w+e[1]*v,il,r,h<r?Math.sqrt(Math.max(r*r-(r-h)*(r-h),1e-4)):r])}ch.push(pts)})}
+ const zIn=(r,il,d)=>il+r-Math.sqrt(Math.max(r*r-d*d,0));
+ // how far a point is outside the nearest channel's edge (inside: negative), and the channel's own level there
+ const at=(x,y,skip)=>{let near=1e9,z=1e9;ch.forEach((c,k)=>{if(k===skip)return;for(let i=0;i<c.length-1;i++){const A=c[i],B=c[i+1],dx=B[0]-A[0],dy=B[1]-A[1],l=dx*dx+dy*dy,u=l?Math.max(0,Math.min(1,((x-A[0])*dx+(y-A[1])*dy)/l)):0,
+    dd=Math.hypot(x-A[0]-u*dx,y-A[1]-u*dy),w=A[4]+(B[4]-A[4])*u;near=Math.min(near,dd-w);if(dd<w)z=Math.min(z,zIn(A[3]+(B[3]-A[3])*u,A[2]+(B[2]-A[2])*u,dd))}});return[near,z]};
+ // the benching: a disc with the channel cut out of it cleanly by its picture
+ const nr=20,na=72,P=[],U=[],T=[];for(let i=0;i<=nr;i++)for(let j=0;j<=na;j++){const r=s.ri*i/nr,a=2*Math.PI*j/na,x=r*Math.cos(a),y=r*Math.sin(a);P.push(x,y,bench0+Math.min(Math.max(ch.length?at(x,y)[0]:0,0),s.ri*2)/12);U.push(.5+x/s.ri/2,.5+y/s.ri/2)}
+ for(let i=0;i<nr;i++)for(let j=0;j<na;j++){const b=i*(na+1)+j;T.push(b,b+na+1,b+1,b+1,b+na+1,b+na+2)}
+ const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.Float32BufferAttribute(P,3));G.setAttribute("uv",new THREE.Float32BufferAttribute(U,2));G.setIndex(T);G.computeVertexNormals();
+ const n=512,cv=document.createElement("canvas");cv.width=cv.height=n;const q=cv.getContext("2d"),k=n/2/s.ri;q.save();q.scale(k/256,k/256);q.fillStyle=q.createPattern(mhTex("concrete").image,"repeat");q.fillRect(0,0,n*256/k,n*256/k);q.restore();
+ q.globalCompositeOperation="destination-out";ch.forEach(c=>{const L=[],Q=[];c.forEach((v,i)=>{const a=c[Math.max(i-1,0)],b=c[Math.min(i+1,c.length-1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=-(b[1]-a[1])/l*v[4],ny=(b[0]-a[0])/l*v[4];L.push([v[0]+nx,v[1]+ny]);Q.unshift([v[0]-nx,v[1]-ny])});
+  q.beginPath();L.concat(Q).forEach((v,i)=>q[i?"lineTo":"moveTo"](n/2+v[0]*k,n/2-v[1]*k));q.closePath();q.fill()});
+ const tx=new THREE.CanvasTexture(cv);tx.generateMipmaps=false;tx.minFilter=THREE.LinearFilter;out.push([G,new THREE.MeshLambertMaterial({color:0xe9e4d8,map:tx,alphaTest:.5,side:THREE.DoubleSide})]);
+ // each channel: the half pipe and its upright sides to the benching, left out where another channel runs through it
+ ch.forEach((c,ci)=>{const nn=18,V=[],W=[],I=[];c.forEach((v,i)=>{const a=c[Math.max(i-1,0)],b=c[Math.min(i+1,c.length-1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=-(b[1]-a[1])/l,ny=(b[0]-a[0])/l;
+   for(let j=0;j<=nn+2;j++){const e=j==0||j==nn+2,d=e?(j?v[4]:-v[4]):-v[4]*Math.cos(Math.PI*(j-1)/nn);V.push(v[0]+nx*d,v[1]+ny*d,e?bench0+.004:Math.min(zIn(v[3],v[2],d),bench0));W.push(v[0]+nx*d,v[1]+ny*d)}});
+  const m1=nn+3;for(let i=0;i<c.length-1;i++)for(let j=0;j<nn+2;j++){const b=i*m1+j,mx=(V[b*3]+V[(b+m1+1)*3])/2,my=(V[b*3+1]+V[(b+m1+1)*3+1])/2,mz=(V[b*3+2]+V[(b+m1+1)*3+2])/2,o=ch.length>1?at(mx,my,ci):[1,0];
+   if(o[0]<-.004&&mz>o[1]+.004||Math.hypot(mx,my)>s.ri)continue;I.push(b,b+1,b+m1,b+1,b+m1+1,b+m1)}
+  const H=new THREE.BufferGeometry();H.setAttribute("position",new THREE.Float32BufferAttribute(V,3));H.setAttribute("uv",new THREE.Float32BufferAttribute(W,2));H.setIndex(I);H.computeVertexNormals();out.push([H,mhMat("channel")])});
+ return{parts:out,bench:bench0}}
+function mhBuild(d,cut,sel){const s=d.spec,g=new THREE.Group(),add=(geo,m,x,y,z,rz)=>{const o=new THREE.Mesh(geo,mhMat(m));o.position.set(x||0,y||0,z||0);if(rz)o.rotation.z=rz;g.add(o);return o};
+ const T2=2*Math.PI,cutW=cut?2.1:0;let ca=0;if(cut){const c=world.worldToLocal(cam.position.clone());ca=Math.atan2(c.y-s.o.y,c.x-s.o.x)}
+ const a0=ca+cutW/2,a1=ca+T2-cutW/2;d.cutA=ca;
+ const wall=(ri,ro,z0,z1,m)=>{if(z1-z0<.005)return;add(mhRing(ri,ro,z0,z1,a0,a1),m);if(cut)add(mhFaces(ri,ro,z0,z1,a0,a1),"cutface")};
+ // from the cover down: cover and 150 mm frame, brick, cover slab. A shallow manhole squeezes them to fit
+ const soff=s.lo+(s.main?s.main.r*2:.15),k=Math.min(1,Math.max(.35,(s.top-soff-.15)/.8)),zF=s.top-.15*k,zB=zF-.15*k,zS=zB-.2*k,face=s.main?s.main.a:0;
+ // where the ladder or steps stand: as clear of the pipes as can be, and when cut open, out of the gap
+ let la=0,best=-1;for(let i=0;i<72;i++){const a=i*T2/72,gap=(b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));if(cut&&gap(ca)<cutW/2+.45)continue;const v=Math.min(3.2,...s.pipes.map(q=>gap(q.a)-q.r/s.ri*.5))+(cut?gap(ca)*.35:0);if(v>best){best=v;la=a}}
+ const rs=s.shaft&&s.shaft/2000<s.ri-.05?s.shaft/2000:null,rt=rs||s.ri,off=Math.max(0,rt-.42),cx=Math.cos(la)*off,cy=Math.sin(la)*off;
+ add(new THREE.BoxGeometry(.75,.75,.15*k),"iron",cx,cy,s.top-.075*k-.004,la);
+ add(new THREE.PlaneGeometry(.66,.66),/foul/i.test(s.o.net||"")||/^(F\d|GIS|C-FW)/.test(s.o.id)?"F.W":"S.W",cx,cy,s.top,la);
+ {const w=.84,h=.15*k,b=new THREE.BoxGeometry(w,w,h),u=b.attributes.uv;for(let i=0;i<u.count;i++){const a=u.getX(i),c=u.getY(i);i<8?u.setXY(i,c*1.9,a*.5):u.setXY(i,a*1.9,c*.5)};add(b,"brick",cx,cy,zB+h/2,la)}
+ // rings, with a joint line at each: 1 m rings and a make-up ring at the top
+ const joints=(ro,z0,z1)=>{for(let z=z0+1;z<z1-.2;z+=1)add(mhRing(ro-.004,ro+.006,z-.009,z+.009,a0,a1),"joint")};
+ let z0,fl=null;
+ if(s.sump!=null){z0=s.sump;add(mhRing(0,s.ro+.15,z0-.225,z0,0,T2),"base")}
+ else{fl=mhFloor(s);z0=fl.bench+.05;add(mhRing(s.ri,s.ro+.15,s.lo-.225,z0,0,T2),"base");add(mhRing(0,s.ro+.15,s.lo-.235,s.lo-.225,0,T2),"base");fl.parts.forEach(([G,m])=>g.add(new THREE.Mesh(G,m)))}
+ if(rs&&zS-z0>2.4){const zR=(fl?fl.bench:s.lo)+2;wall(s.ri,s.ro,z0,zR,"ring");joints(s.ro,z0,zR);wall(rs-.05,s.ro,zR,zR+.2,"slab");wall(rs,rs+.125,zR+.2,zS,"ring");joints(rs+.125,zR+.2,zS);wall(0,rs+.125,zS,zB,"slab")}
+ else{wall(s.ri,s.ro,z0,zS,"ring");joints(s.ro,z0,zS);wall(0,s.ro,zS,zB,"slab")}
+ // ladder (type A) or double step rungs, the first within 675 mm of the cover
+ const zb=(fl?fl.bench:s.sump)+.05,zt=Math.min(s.top-.675,zS-.05),L=new THREE.Group();L.rotation.z=la;g.add(L);
+ const bar=(sx,sy,sz,x,y,z)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mhMat("steel"));b.position.set(x,y,z);L.add(b)};
+ if(zt>zb+.1){if(s.ladder){[-.19,.19].forEach(y=>bar(.05,.012,zt+.15-zb,rt-.23,y,(zt+.15+zb)/2));for(let z=zt;z>zb+.1;z-=.25)bar(.022,.38,.022,rt-.23,0,z);for(let z=zt;z>zb+.3;z-=1.5)[-.19,.19].forEach(y=>bar(.23,.012,.04,rt-.115,y,z))}
+  else for(let z=zt;z>zb+.1;z-=.25){bar(.025,.33,.025,rt-.13,0,z);[-.165,.165].forEach(y=>bar(.14,.025,.025,rt-.07,y,z))}}
+ if(s.sump!=null&&cut)add(mhRing(0,s.ri-.004,s.sump+.004,s.main?s.main.il:s.lo,0,T2),"water");
+ if(sel)add(mhRing(s.ro+.06,s.ro+.1,s.top-.01,s.top+.01,0,T2),"sel");
+ g.position.set(s.o.x,s.o.y,0);g.traverse(o=>o.layers.set(1));world.add(g);return g}
+// a pipe as a round tube of its own bore, its bottom at the invert, stopping 100 mm inside each manhole it meets
+function mhTube(p){const r=p.dia/2000,c=p.c.map(v=>v.slice()),trim=(id)=>{const m=DM.find(q=>q.kind=="m"&&q.o.id==id);return m&&m.spec?Math.max(m.spec.ri-.1,0):0};
+ const end=(c,l)=>{while(l>0&&c.length>1){const a=c[0],b=c[1],q=Math.hypot(b[0]-a[0],b[1]-a[1]);if(q>l+.05){const u=l/q;c[0]=a.map((v,i)=>v+(b[i]-v)*u);return}if(c.length==2)return;l-=q;c.shift()}};
+ end(c,trim(p.fr));c.reverse();end(c,trim(p.to));c.reverse();
+ const n=14,P=[],N=[],T=[],dir=c.map((v,i)=>{const a=c[Math.max(i-1,0)],b=c[Math.min(i+1,c.length-1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[-(b[1]-a[1])/l,(b[0]-a[0])/l]});
+ c.forEach((v,i)=>{for(let j=0;j<=n;j++){const a=2*Math.PI*j/n,h=Math.cos(a),z=Math.sin(a);P.push(v[0]+dir[i][0]*h*r,v[1]+dir[i][1]*h*r,v[2]+r+z*r);N.push(dir[i][0]*h,dir[i][1]*h,z)}});
+ for(let i=0;i<c.length-1;i++)for(let j=0;j<n;j++){const b=i*(n+1)+j;T.push(b,b+1,b+n+1,b+1,b+n+2,b+n+1)}
+ const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.Float32BufferAttribute(P,3));G.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));G.setIndex(T);return{G,c}}
+function mhDrop(d){if(d.near){world.remove(d.near);d.near.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&o.material.alphaTest){o.material.map.dispose();o.material.dispose()}});d.near=null}}
+// each frame: the manholes near enough to see are built, at most two a frame, and the far ones go back to the marker
+function mhNear(){if(!DR)return;const on=document.getElementById("d_mh").checked,all=document.getElementById("dCut").checked,h=R.domElement.clientHeight/2/Math.tan(cam.fov*Math.PI/360),w=new THREE.Vector3();let n=0;
+ for(const d of DM){if(!d.spec)continue;w.set(d.o.x,d.o.y,d.spec.top);world.localToWorld(w);const px=d.spec.ro*h/cam.position.distanceTo(w),want=on&&px>(d.near?7:8.5),sel=DSEL===d&&LOOK!==d,open=DSEL===d,key=(all||open?"c":"")+(sel?"s":"");
+  if(!want){if(d.near&&(!on||px<4))mhDrop(d)}
+  else if((!d.near||d.key!==key)&&n<2){mhDrop(d);d.near=mhBuild(d,all||open,sel);d.key=key;n++}
+  if(d.near)d.near.visible=want;d.mk.visible=on&&!(d.near&&want)}}
+// the model, then the drainage over it: its own depths kept, so near parts hide far ones, whether or not the ground does
+function mhRender(){if(!DR){R.render(S,cam);return}const bg=S.background,thru=document.getElementById("dX").checked;cam.layers.set(0);R.render(S,cam);
+ S.background=null;R.autoClear=false;if(thru)R.clearDepth();cam.layers.set(1);R.render(S,cam);cam.layers.set(0);S.background=bg;R.autoClear=true}
+// close to a manhole at its true shape, as the "Look closer" button on its card does
+function mhLook(id){const d=DM.find(q=>q.kind=="m"&&q.o.id==id);if(!d||!d.spec)return;ex.value=1;setEx();world.updateMatrixWorld(true);const s=d.spec,h=s.top-(s.sump!=null?s.sump:s.lo),
+  t=world.localToWorld(new THREE.Vector3(s.o.x,s.o.y,s.top-h*.5)),v=cam.position.clone().sub(ctl.target);v.z=0;if(v.length()<.01)v.set(0,-1,0);v.setLength(Math.max(4.2,h*1.75+s.ri));
+ // from the side you are on, or the nearest side with no other manhole in the way
+ {const A=Math.atan2(v.y,v.x),l=Math.hypot(v.x,v.y),free=a=>DM.every(q=>{if(!q.spec||q===d)return true;const x=q.o.x-s.o.x,y=q.o.y-s.o.y,u=x*Math.cos(a)+y*Math.sin(a);return u<0||u>l+3||Math.abs(-x*Math.sin(a)+y*Math.cos(a))>q.spec.ro+s.ro+.3});
+  for(let i=0;i<36;i++){const a=A+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/18;if(free(a)){v.x=l*Math.cos(a);v.y=l*Math.sin(a);break}}}
+ v.z=Math.max(2.2,h*.95);
+ mhDrop(d);const c=t.clone().add(v);const old=cam.position.clone();cam.position.copy(c);dLight(d);LOOK=d;d.near=mhBuild(d,true,false);d.key="c";cam.position.copy(old);fly={t:performance.now(),a:ctl.target.clone(),b:t,c:old,d:c};pin.visible=false;pinLocal=null;tag.style.display="none"}
+
 // ---- drainage (AECOM design): pipes at their invert, manholes from the lowest invert to the cover; a click gives the levels
 const DR=D.dr,DM=[],DLAB=new THREE.Group();let DSEL=null;S.add(DLAB);
 const DCOL={surface:0x1e88e5,foul:0x8d6e63,filter:0x26a69a,gully:0x90a4ae,mh:0x0d47a1,hw:0x6a1b9a};
@@ -156,9 +292,9 @@ if(DR){document.getElementById("dbox").style.display="block";
   for(let j=0;j<n;j++){const[x,y,z]=c[j],[X,Y,Z]=c[j+1],l=Math.hypot(X-x,Y-y)||1,nx=-(Y-y)/l*w/2,ny=(X-x)/l*w/2;v.set([x+nx,y+ny,z,x-nx,y-ny,z,X+nx,Y+ny,Z,X-nx,Y-ny,Z],j*12);const b=j*4;t.set([b,b+1,b+2,b+1,b+3,b+2],j*6)}
   const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(v,3));g.setIndex(new THREE.BufferAttribute(t,1));return g};
  DR.p.forEach(p=>{const k=dKey(p),w=k=="filter"?0.45:Math.max((p.dia||150)/1000,0.25),col=DCOL[k];
-  const mk=new THREE.Mesh(ribbon(p.c,w),new THREE.MeshBasicMaterial({color:col,side:THREE.DoubleSide,transparent:true,opacity:p.lev?0.95:0.4,depthTest:false,depthWrite:false}));mk.renderOrder=25;
+  const mk=new THREE.Mesh(ribbon(p.c,w),new THREE.MeshBasicMaterial({color:col,side:THREE.DoubleSide,transparent:true,opacity:p.lev?0.95:0.4,depthWrite:false}));mk.renderOrder=25;
   const lg=new THREE.BufferGeometry();lg.setAttribute("position",new THREE.BufferAttribute(new Float32Array(p.c.flat()),3));
-  const ln=new THREE.Line(lg,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:p.lev?1:0.4,depthTest:false,depthWrite:false}));ln.renderOrder=25;
+  const ln=new THREE.Line(lg,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:p.lev?1:0.4,depthWrite:false}));ln.renderOrder=25;
   world.add(mk,ln);DM.push({kind:"p",o:p,k,mk,ln,col})});
  DR.m.forEach(m=>{const k=mKey(m),inv=m.inv.map(q=>q[1]).filter(v=>v!=null),lo=inv.length?Math.min(...inv):m.cl!=null&&m.dp!=null?m.cl-m.dp:null;
   // a catchpit's (or any chamber's) sump goes below its lowest invert, to the base level the drawings give (Rich, 28 Nov
@@ -166,15 +302,18 @@ if(DR){document.getElementById("dbox").style.display="block";
   const bl=m.det&&m.det.base_level!=null&&!isNaN(+m.det.base_level)?+m.det.base_level:null;
   const top=m.cl!=null?m.cl:m.fl!=null?m.fl:D.o[2],bot=bl!=null&&(lo==null||bl<lo)?bl:lo!=null?lo:top-0.3,h=Math.max(top-bot,0.05),sz=/(\d{3,4})\s*mm/.exec(m.sz),r=k=="gully"?0.25:k=="hw"?0.7:sz?Math.max(+sz[1]/2000,0.3):0.6;
   const g=k=="hw"?new THREE.BoxGeometry(r*2,r*2,h):new THREE.CylinderGeometry(r,r,h,16);if(k!="hw")g.rotateX(Math.PI/2);
-  const col=DCOL[k],mk=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:m.cl!=null?0.9:0.4,depthTest:false,depthWrite:false}));
+  const col=DCOL[k],mk=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:m.cl!=null?0.9:0.4,depthWrite:m.cl!=null}));
   mk.position.set(m.x,m.y,(top+bot)/2-D.o[2]);mk.renderOrder=26;world.add(mk);
-  const it={kind:"m",o:m,k,mk,col,top,bot};DM.push(it);
+  const it={kind:"m",o:m,k,mk,col,top,bot};it.spec=mhSpec(it);DM.push(it);
   if(k!="gully"){const cv=document.createElement("canvas");cv.width=160;cv.height=48;const q=cv.getContext("2d");q.font="bold 30px system-ui,Arial";q.textAlign="center";q.textBaseline="middle";
    q.lineWidth=6;q.strokeStyle="rgba(255,255,255,.9)";q.strokeText(m.id,80,24);q.fillStyle="#0d47a1";q.fillText(m.id,80,24);
    const tx=new THREE.CanvasTexture(cv);tx.minFilter=THREE.LinearFilter;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,transparent:true,depthTest:false,depthWrite:false}));
    sp.userData.l=new THREE.Vector3(m.x,m.y,top-D.o[2]+0.8);sp.scale.set(5,1.5,1);sp.renderOrder=27;sp.raycast=()=>{};DLAB.add(sp)}});
+ // a pipe with levels: a round tube of its own bore (a flat strip before), so it meets the manhole as a pipe does
+ DM.forEach(d=>{if(d.kind!="p"||!d.o.lev||!d.o.dia||d.k=="filter")return;d.mk.geometry.dispose();const tb=mhTube(d.o);d.mk.geometry=tb.G;d.ln.geometry.dispose();d.ln.geometry=new THREE.BufferGeometry();d.ln.geometry.setAttribute("position",new THREE.BufferAttribute(new Float32Array(tb.c.flat()),3));d.mk.material.dispose();d.mk.material=new THREE.MeshLambertMaterial({color:d.col,side:THREE.DoubleSide})});
+ DM.forEach(d=>[d.mk,d.ln].forEach(o=>o&&o.layers.set(1)));DLAB.children.forEach(o=>o.layers.set(1));
  const on=id=>document.getElementById(id).checked;
- const setD=()=>{DM.forEach(d=>{const v=on("d_"+(d.k=="mh"?"mh":d.k=="hw"?"hw":d.k));d.mk.visible=v;if(d.ln)d.ln.visible=v;[d.mk,d.ln].forEach(o=>{if(o){o.material.depthTest=!on("dX");o.material.needsUpdate=true}})});DLAB.visible=on("d_lab")};
+ const setD=()=>{DM.forEach(d=>{const v=on("d_"+(d.k=="mh"?"mh":d.k=="hw"?"hw":d.k));d.on=v;d.mk.visible=v;if(d.ln)d.ln.visible=v});DLAB.visible=on("d_lab")};
  ["d_surface","d_foul","d_filter","d_mh","d_hw","d_gully","d_lab","dX"].forEach(id=>document.getElementById(id).onchange=setD);setD();
  const ml=DR.m.filter(m=>m.ty!="gully").sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
  document.getElementById("dlist").innerHTML=`<table>${ml.map(m=>`<tr data-id="${desc(m.id)}" style="cursor:pointer"><td style="text-decoration:underline"><b>${desc(m.id)}</b></td><td>${desc(m.ty)}</td><td>E ${m.E.toFixed(3)} N ${m.N.toFixed(3)}</td><td>cover ${dm(m.cl,2)}</td><td>depth ${dm(m.dp,2)}</td></tr>`).join("")}</table>`;
@@ -182,10 +321,19 @@ if(DR){document.getElementById("dbox").style.display="block";
  const np=DR.np||{};document.getElementById("dnotes").innerHTML=DR.notes.map(n=>`<p>${desc(n)}</p>`).join("")+((np.manholes||[]).length||(np.pipes||[]).length?`<p><b>Not on the model</b> (no position found): ${desc([...(np.manholes||[]),...(np.pipes||[])].join(", "))}</p>`:"")+`<p>Data made ${desc(DR.made)}.</p>`}
 function placeDLab(){if(!DR||!DLAB.visible)return;DLAB.children.forEach(s=>s.position.copy(world.localToWorld(s.userData.l.clone())))}
 // the drainage clicked: a manhole within 12 pixels of its top, or a pipe within 7 (14 for a finger)
-function drainAt(cx,cy,px){if(!DR)return null;const r=R.domElement.getBoundingClientRect(),X=cx-r.left,Y=cy-r.top,A=new THREE.Vector3(),B=new THREE.Vector3();let best=null;
+const dRay=new THREE.Raycaster();dRay.layers.set(1);
+function drainAt(cx,cy,px){if(!DR)return null;const r=R.domElement.getBoundingClientRect();
+ // close up: the manhole or pipe actually under the finger
+ dRay.setFromCamera(new THREE.Vector2((cx-r.left)/r.width*2-1,-(cy-r.top)/r.height*2+1),cam);let near=null;
+ for(const d of DM){if(!d.on||!(d.near&&d.near.visible||d.kind=="p"&&d.o.lev&&d.k!="filter"))continue;const q=dRay.intersectObject(d.near&&d.near.visible?d.near:d.mk,true)[0];if(q&&(!near||q.distance<near.q.distance))near={d,q}}
+ if(near&&!document.getElementById("dX").checked){const g=dRay.layers.mask;dRay.layers.set(0);const h=dRay.intersectObject(form)[0];dRay.layers.mask=g;if(form.visible&&h&&h.distance<near.q.distance-.05)near=null}
+ if(near){if(near.d.kind=="m")return{s:0,d:near.d};const l=world.worldToLocal(near.q.point.clone()),c=near.d.o.c;let b=null;
+  for(let j=0;j<c.length-1;j++){const dx=c[j+1][0]-c[j][0],dy=c[j+1][1]-c[j][1],n=dx*dx+dy*dy,u=n?Math.max(0,Math.min(1,((l.x-c[j][0])*dx+(l.y-c[j][1])*dy)/n)):0,s=Math.hypot(l.x-c[j][0]-u*dx,l.y-c[j][1]-u*dy);if(!b||s<b.q)b={q:s,j,u}}
+  return{s:0,d:near.d,j:b.j,u:b.u}}
+ const X=cx-r.left,Y=cy-r.top,A=new THREE.Vector3(),B=new THREE.Vector3();let best=null;
  const M=new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).multiply(world.matrixWorld);
  const scr=v=>[(v.x+1)/2*r.width,(1-v.y)/2*r.height];
- for(const d of DM){if(!d.mk.visible)continue;
+ for(const d of DM){if(!d.on)continue;
   if(d.kind=="m"){A.set(d.o.x,d.o.y,d.top-D.o[2]).applyMatrix4(M);if(A.z>1||A.z<-1)continue;const[ax,ay]=scr(A),s=Math.hypot(X-ax,Y-ay);if(s<Math.max(px+5,12)&&(!best||s<best.s))best={s:s-3,d}}
   else{const c=d.o.c;for(let j=0;j<c.length-1;j++){A.set(...c[j]).applyMatrix4(M);B.set(...c[j+1]).applyMatrix4(M);if(A.z>1||B.z>1||A.z<-1||B.z<-1)continue;
    const[ax,ay]=scr(A),[bx,by]=scr(B),dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,u=l?Math.max(0,Math.min(1,((X-ax)*dx+(Y-ay)*dy)/l)):0,s=Math.hypot(X-ax-u*dx,Y-ay-u*dy);
@@ -207,7 +355,7 @@ function showDrain(h){const d=h.d,o=d.o;light(null);dLight(d);let x,y,z,html,lin
    `Formation here ${dm(zf)} m OD; AECOM finished level ${dm(za)} m OD`,o.cl!=null&&!isNaN(za)?`Cover less finished level ${sg(o.cl-za)} m`:"",
    o.inv.length&&!isNaN(zf)?`Lowest invert ${dm(zf-lo,2)} m below formation`:"",...detLines,o.net?`Network: ${o.net}`:"",`Source: ${o.src}`,
    o.tc?"Position from the tender-pack schedule: not on the current plans' frames":"",o.ap?"Position approximate":"",o.note?`Note: ${o.note}`:""];
-  html=`<div class="one"><b>${desc(o.id)}</b> (${desc(o.ty)}${o.sz?", "+desc(o.sz):""})<table class="s">${rowT("E",o.E.toFixed(3))}${rowT("N",o.N.toFixed(3))}${rowT("Cover",dm(o.cl))}${o.inv.map(q=>rowT("Invert"+(q[0]&&q[0]!="(schedule)"?" "+desc(q[0]):""),dm(q[1]))).join("")}${rowT("Depth",dm(o.dp,2))}${DT.chamber_ring_mm!=null?rowT("Chamber ring",desc(unit("chamber_ring_mm",DT.chamber_ring_mm))):""}${DT.shaft_ring_mm!=null?rowT("Shaft ring",desc(unit("shaft_ring_mm",DT.shaft_ring_mm))):""}${DT.cover!=null?rowT("Cover and frame",desc(dv(DT.cover))):""}${rowT("Formation here",dm(zf))}${rowT("Finished level here",dm(za))}</table>
+  html=`<div class="one"><b>${desc(o.id)}</b> (${desc(o.ty)}${o.sz?", "+desc(o.sz):""})${d.spec?` <button onclick="mhLook('${desc(o.id)}')" style="margin-left:6px">Look closer</button>`:""}<table class="s">${rowT("E",o.E.toFixed(3))}${rowT("N",o.N.toFixed(3))}${rowT("Cover",dm(o.cl))}${o.inv.map(q=>rowT("Invert"+(q[0]&&q[0]!="(schedule)"?" "+desc(q[0]):""),dm(q[1]))).join("")}${rowT("Depth",dm(o.dp,2))}${DT.chamber_ring_mm!=null?rowT("Chamber ring",desc(unit("chamber_ring_mm",DT.chamber_ring_mm))):""}${DT.shaft_ring_mm!=null?rowT("Shaft ring",desc(unit("shaft_ring_mm",DT.shaft_ring_mm))):""}${DT.cover!=null?rowT("Cover and frame",desc(dv(DT.cover))):""}${rowT("Formation here",dm(zf))}${rowT("Finished level here",dm(za))}</table>
    ${pipes.length?`<div class="x" style="margin-top:4px">Pipes: ${pipes.map(p=>`${desc(p.id)} ${p.dia?p.dia+" mm ":""}${p.fr==o.id?"out to "+desc(p.to):"in from "+desc(p.fr)}${p.gr?" at "+desc(p.gr):""}`).join("; ")}</div>`:""}</div>`;
   tg=`<div class="h">${desc(o.id)} <span class="x">${desc(o.ty)}</span></div><table>${rowT("E",o.E.toFixed(3))}${rowT("N",o.N.toFixed(3))}${rowT("Cover",dm(o.cl,2))}${o.inv.slice(0,3).map(q=>rowT("Invert",dm(q[1],2))).join("")}${rowT("Depth",dm(o.dp,2))}${DT.base_level!=null&&!isNaN(+DT.base_level)?rowT("Sump base",dm(+DT.base_level,2)):""}${DT.chamber_ring_mm!=null?rowT("Ring",desc(unit("chamber_ring_mm",DT.chamber_ring_mm))+(DT.shaft_ring_mm!=null&&!isNaN(+DT.shaft_ring_mm)&&DT.shaft_ring_mm!==DT.chamber_ring_mm?" / shaft "+desc(unit("shaft_ring_mm",DT.shaft_ring_mm)):"")):""}</table>`}
  else{// the pipe's levels at its two ends (Rich, 28 Nov 2026: "the pipe info should show il at each end of the pipe, not
@@ -335,7 +483,7 @@ const pinMat=c=>new THREE.MeshBasicMaterial({color:c,depthTest:false,depthWrite:
 const pinHead=new THREE.Mesh(new THREE.SphereGeometry(1,20,14),pinMat(0xd32f2f));pinHead.renderOrder=31;
 const pinRing=new THREE.Mesh(new THREE.RingGeometry(0.9,1.4,32),pinMat(0xffffff));pinRing.renderOrder=30;
 const pinStem=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,1,8),pinMat(0x7f1d1d));pinStem.renderOrder=30;pinStem.rotation.x=Math.PI/2;
-pin.add(pinRing,pinStem,pinHead);let pinLocal=null;
+pin.add(pinRing,pinStem,pinHead);pin.children.forEach(o=>o.layers.set(1));let pinLocal=null;
 const tag=document.getElementById("tag");
 function placePin(){if(!pinLocal)return;const w=world.localToWorld(pinLocal.clone());pin.position.copy(w);
  const k=cam.position.distanceTo(w)*0.012;pinRing.scale.setScalar(k);pinHead.scale.setScalar(k*0.9);pinHead.position.set(0,0,k*4.2);
@@ -411,7 +559,7 @@ const meG=new THREE.Group();meG.visible=false;S.add(meG);
 const meAcc=new THREE.Mesh(new THREE.CircleGeometry(1,64),dotMat(0x1a73e8,0.18));meAcc.renderOrder=40;
 const meRim=new THREE.Mesh(new THREE.CircleGeometry(1.35,32),dotMat(0xffffff,1));meRim.renderOrder=41;
 const meOut=new THREE.Mesh(new THREE.CircleGeometry(1.6,32),dotMat(0x0b2a55,1));meOut.renderOrder=40.5;
-const meDot=new THREE.Mesh(new THREE.CircleGeometry(1,32),dotMat(0x1a73e8,1));meDot.renderOrder=42;meG.add(meAcc,meOut,meRim,meDot);
+const meDot=new THREE.Mesh(new THREE.CircleGeometry(1,32),dotMat(0x1a73e8,1));meDot.renderOrder=42;meG.add(meAcc,meOut,meRim,meDot);meG.children.forEach(o=>o.layers.set(1));
 let meLocal=null,meAccM=0,watch=null,firstFix=true;
 const meBox=document.getElementById("me"),B_gps=document.getElementById("B_gps");
 const fv0=f32(D.v);let ex0=[1e9,1e9,-1e9,-1e9];for(let i=0;i<fv0.length;i+=3){ex0[0]=Math.min(ex0[0],fv0[i]);ex0[1]=Math.min(ex0[1],fv0[i+1]);ex0[2]=Math.max(ex0[2],fv0[i]);ex0[3]=Math.max(ex0[3],fv0[i+1])}
@@ -436,5 +584,5 @@ function startGps(){if(!window.isSecureContext||!navigator.geolocation){say("The
 function stopGps(){if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;meG.visible=false;meLocal=null;B_gps.classList.remove("on");B_gps.textContent="My location"}
 B_gps.onclick=()=>{watch===null?startGps():(stopGps(),meBox.style.display="none")};
 function size(){const w=host.clientWidth,h=host.clientHeight;R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}addEventListener("resize",size);size();
-(function loop(){stepFly();ctl.update();placePin();placeMe();placeDLab();R.render(S,cam);requestAnimationFrame(loop)})();
+(function loop(){stepFly();ctl.update();placePin();placeMe();placeDLab();mhNear();mhRender();requestAnimationFrame(loop)})();
 </script></body></html>
