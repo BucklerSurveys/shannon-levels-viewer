@@ -90,7 +90,7 @@ to its outlet. MH07, WC09 and C-FW01 are shown as plain markers.</div>
 shows where you are, with a circle for how far the phone's GPS may be out (usually 3 to 5 m in the open). It is an
 estimate of where you are on the model, not for setting out or levels. The position is worked out on the phone and sent
 nowhere.</div>
-<p class="note">Drag to turn, right-drag to move, wheel to zoom.</p>
+<p class="note">Drag to turn, right-drag to move, wheel to zoom in on the crosshair.</p>
 <p class="note" style="font-size:10px">In development - issued for information only. Produced by a Buckler Surveys &amp; Engineering in-house system that is still under development and test. Every figure is derived from the sources named in this document and may contain errors or omissions: check it against the original drawings, specification and site conditions before relying on it. Not to be used for construction, setting out, fabrication, procurement or any safety decision. No warranty is given as to its accuracy or completeness and no liability is accepted for any loss or damage arising from its use. Please tell us of any error so it can be corrected and reissued.</p>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -549,6 +549,26 @@ R.domElement.addEventListener("touchmove",e=>{if(t0&&(e.touches.length>1||Math.h
 R.domElement.addEventListener("touchend",e=>{if(t0&&!e.touches.length){const c=e.changedTouches[0];
  if(Date.now()-t0.t<600&&Math.hypot(c.clientX-t0.x,c.clientY-t0.y)<=10){tapT=Date.now();pick(c.clientX,c.clientY,14)}}t0=null},{passive:true});
 ctl.addEventListener("change",placePin);ex.addEventListener("input",placePin);
+// ---- the wheel zooms on what is under the crosshair, not on the middle of the view (Rich, 31 Dec 2026: "the zoom should
+// zoom in on the cross hair position when i use my mouse"). The controls (r128) can only zoom on the middle, so the wheel is
+// taken here: the camera moves along the line to that point, 5% a step as before, and the point stays under the crosshair.
+// The point: the drainage or service you see there, else the nearest surface shown. Off the model: as far off as the view's
+// own centre. The centre you turn about is brought to the same distance, straight ahead, so the view does not swing.
+R.domElement.style.cursor="crosshair";let zAt=null;
+function zoomPoint(cx,cy){const r=R.domElement.getBoundingClientRect(),v=new THREE.Vector2((cx-r.left)/r.width*2-1,-(cy-r.top)/r.height*2+1),q=new THREE.Raycaster();
+ cam.updateMatrixWorld();world.updateMatrixWorld();q.setFromCamera(v,cam);const f=cam.getWorldDirection(new THREE.Vector3()),o=q.ray.origin,k=q.ray.direction;
+ const surf=q.intersectObjects([form,fl].concat(SVL.map(s=>s.m)).filter(s=>s.visible))[0];let at=surf?surf.distance:null;
+ if(DR){q.layers.set(1);const L=DM.filter(d=>d.on).map(d=>d.near&&d.near.visible?d.near:d.mk).filter(s=>s&&s.visible),h=q.intersectObjects(L,true).find(h=>h.object.isMesh);
+  if(h&&(document.getElementById("dX").checked||at==null||h.distance<at))return h.point}
+ if(V&&document.getElementById("vX").checked){const s=svcAt(cx,cy,7);if(s){const w=world.localToWorld(new THREE.Vector3(s.x,s.y,s.z-D.o[2])).sub(o).dot(k);if(w>0)at=w}}
+ if(at==null)at=cam.position.distanceTo(ctl.target)/k.dot(f);
+ return o.clone().addScaledVector(k,at)}
+R.domElement.parentElement.addEventListener("wheel",e=>{if(e.target!==R.domElement||!e.deltaY)return;e.preventDefault();e.stopPropagation();fly=null;const t=performance.now();
+ // the point is kept while the wheel is turning with the mouse still, so it does not jump from one thing to the next
+ if(!zAt||t-zAt.t>400||Math.hypot(e.clientX-zAt.x,e.clientY-zAt.y)>2)zAt={x:e.clientX,y:e.clientY,p:zoomPoint(e.clientX,e.clientY)};zAt.t=t;
+ const p=zAt.p,d=cam.position.distanceTo(p),n=e.deltaY<0?Math.max(d*.95,Math.min(d,.8)):Math.min(d/.95,Math.max(d,15000)),f=cam.getWorldDirection(new THREE.Vector3());
+ cam.position.sub(p).multiplyScalar(n/d).add(p);
+ ctl.target.copy(cam.position).addScaledVector(f,Math.max(p.clone().sub(cam.position).dot(f),.5));ctl.update()},{passive:false,capture:true});
 // ---- my location: a blue dot where the phone's GPS says you are (no levels). Latitude / longitude to site grid E, N
 // on the phone by a cubic fitted to OSTN15 and the site grid's scale (gps_site_grid.py). Nothing is sent anywhere.
 const GP=D.gps;
